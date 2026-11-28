@@ -1,0 +1,46 @@
+name: Build VoiceChanger
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "VoiceChanger.m"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -arch arm64 -dynamiclib -O2 -fobjc-arc \
+            -miphoneos-version-min=14.0 -isysroot "$SDK" \
+            -Wall -Wextra -Wno-unused-parameter \
+            -framework Foundation -framework UIKit -framework CoreGraphics -framework AudioToolbox \
+            -install_name "@rpath/VoiceChanger.dylib" \
+            -o VoiceChanger.dylib VoiceChanger.m
+          file VoiceChanger.dylib
+          otool -L VoiceChanger.dylib
+          nm -gU VoiceChanger.dylib | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceChanger
+          path: VoiceChanger.dylib
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest VoiceChanger.dylib \
+            --title "VoiceChanger (latest build)" \
+            --notes "Built from commit ${GITHUB_SHA}"
